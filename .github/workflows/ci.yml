@@ -58,3 +58,52 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
+
+      - name: Upload validated model
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: trained-model
+          path: |
+            artifacts/model.joblib
+            artifacts/model.json
+
+  publish:
+    name: Publish verified Docker image
+    needs: tests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    env:
+      IMAGE: ghcr.io/roumaissaeeljzr-pixel/spamguard-ai
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: trained-model
+          path: artifacts
+
+      - name: Build Docker image
+        run: |
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$IMAGE:$GITHUB_SHA" .
+
+      - name: Smoke test Docker image
+        run: |
+          docker run -d --name candidate -p 127.0.0.1:18000:8000 "$IMAGE:$GITHUB_SHA"
+          trap 'docker rm -f candidate' EXIT
+          curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:18000/health | jq -e '.status == "ok"'
+          curl -fsS -X POST http://127.0.0.1:18000/predict -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e '.prediction == "spam"'
+
+      - name: Login to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Publish image
+        run: |
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{json .RepoDigests}}'

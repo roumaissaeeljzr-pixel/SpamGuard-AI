@@ -11,6 +11,7 @@ permissions:
 
 jobs:
   tests:
+    name: ${{ github.event_name == 'pull_request' && 'PR Quality Gate' || 'Branch CI' }}
     runs-on: ubuntu-latest
 
     steps:
@@ -107,3 +108,4 @@ jobs:
         run: |
           docker push "$IMAGE:$GITHUB_SHA"
           docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{json .RepoDigests}}'
+

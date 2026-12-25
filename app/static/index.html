@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpamGuard AI</title>
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header><a href="/" class="brand"><span aria-hidden="true">SG</span> SpamGuard AI</a><a class="docs" href="/docs">API</a></header>
+<main>
+<section class="hero"><div class="eyebrow">Classification de messages</div><h1>Ce message est-il un spam ?</h1><p>Analysez un SMS en anglais avec un modèle de machine learning.</p></section>
+<section class="panel">
+<form id="prediction-form">
+<label for="message">Message à analyser</label>
+<textarea id="message" name="message" maxlength="2000" placeholder="Saisissez un SMS en anglais…" rows="5"></textarea>
+<div class="examples"><button type="button" data-example="Congratulations! You have won a free prize. Claim your reward now!">Exemple spam</button><button type="button" data-example="Hey, are we still meeting for lunch tomorrow?">Exemple légitime</button></div>
+<button id="submit" class="primary" type="submit">Analyser le message</button>
+</form>
+<div id="result" class="result" aria-live="polite" hidden></div>
+</section>
+<footer><p>Les prédictions peuvent être incorrectes. Ne communiquez pas d'informations personnelles.</p><a href="/model-card">Fiche du modèle</a> · <a href="/health">État du service</a></footer>
+</main>
+</body></html>

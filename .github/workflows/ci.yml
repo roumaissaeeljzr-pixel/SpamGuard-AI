@@ -34,7 +34,7 @@ jobs:
 
       - name: Unit and integration tests
         run: |
-          python -m pytest tests/test_preprocessing.py tests/test_api.py --cov --cov-report=term --cov-report=xml
+          python -m pytest tests/test_preprocessing.py tests/test_api.py tests/test_data_validation.py --cov --cov-report=term --cov-report=xml
 
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium
@@ -57,3 +57,4 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v9.0.0
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+

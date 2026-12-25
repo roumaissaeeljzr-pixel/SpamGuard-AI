@@ -98,7 +98,21 @@ jobs:
         run: |
           docker run -d --name candidate -p 127.0.0.1:18000:8000 "$IMAGE:$GITHUB_SHA"
           trap 'docker rm -f candidate' EXIT
-          curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:18000/health | jq -e '.status == "ok"'
+          set -euo pipefail
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS --connect-timeout 3 --max-time 5 http://127.0.0.1:18000/health -o health.json; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            docker logs candidate
+            exit 1
+          fi
+          cat health.json
+          jq -e '.status == "ok"' health.json
           curl -fsS -X POST http://127.0.0.1:18000/predict -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e '.prediction == "spam"'
 
       - name: Login to GHCR
@@ -108,4 +122,5 @@ jobs:
         run: |
           docker push "$IMAGE:$GITHUB_SHA"
           docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{json .RepoDigests}}'
+
 

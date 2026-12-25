@@ -1,4 +1,4 @@
-"""Train a reproducible TF-IDF + Logistic Regression classifier."""
+﻿"""Train a reproducible TF-IDF + Logistic Regression classifier."""
 import argparse
 import hashlib
 import json
@@ -17,6 +17,7 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 
 from ml.download_data import DATA
+from ml.data_validation import validate_dataset
 from ml.preprocessing import normalize_text
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +83,7 @@ def main():
     if args.c <= 0:
         parser.error("--c must be positive")
     rows = load_rows(DATA)
+    data_quality = validate_dataset(rows)
     d1, d2, validation, test = split_rows(rows)
     train = d1 if args.dataset == "D1" else d2
     x, y = zip(*train)
@@ -106,6 +108,7 @@ def main():
         "architecture": "TF-IDF + LogisticRegression",
         "config": args.config,
         "params": {"C": args.c, "ngram_range": [1, 2], "class_weight": "balanced", "random_state": SEED},
+        "data_quality": data_quality,
         "dataset_version": args.dataset,
         "dataset_sha256": hashlib.sha256(DATA.read_bytes()).hexdigest(),
         "dvc_hash": None,
@@ -131,3 +134,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

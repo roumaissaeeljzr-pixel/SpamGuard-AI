@@ -1,6 +1,6 @@
 {
-  "model_version": "v1",
-  "dataset": "D1",
+  "model_version": "v2",
+  "dataset": "D2",
   "config": "C1",
   "C": 1.0
 }

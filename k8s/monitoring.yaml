@@ -51,6 +51,13 @@ data:
           target: [http://spamguard.spamguard.svc.cluster.local/predict]
         static_configs:
           - targets: ['127.0.0.1:9115']
+      - job_name: spamguard-api
+        metrics_path: /metrics
+        dns_sd_configs:
+          - names: [spamguard-metrics.spamguard.svc.cluster.local]
+            type: A
+            port: 9100
+            refresh_interval: 15s
   alerts.yml: |
     groups:
       - name: spamguard
@@ -63,6 +70,10 @@ data:
           - alert: SpamGuardHighLatency
             expr: probe_duration_seconds > 0.5
             for: 1m
+            labels:
+              severity: warning
+          - alert: SpamGuardRejectedInputs
+            expr: sum(increase(spamguard_http_requests_total{route="/predict",status="422"}[1m])) >= 5
             labels:
               severity: warning
 ---

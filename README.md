@@ -84,3 +84,15 @@ Projet pédagogique sur un cluster à noeud unique.
 Ne pas envoyer de SMS personnels sur le service HTTP public.
 Les alertes Prometheus ne disposent pas de notifications externes.
 Les performances mesurées dépendent de l'environnement.
+
+## Continuous Training
+
+Le modèle v3 utilise D2 et la configuration C2.
+
+Le candidat expérimental v4/C3 a été rejeté automatiquement :
+- F1 macro validation : 73,83 %.
+- Seuil minimal : 94 %.
+- Modèle v3 conservé en production.
+
+Les modifications documentaires ne déclenchent pas
+de réentraînement ni de redéploiement.

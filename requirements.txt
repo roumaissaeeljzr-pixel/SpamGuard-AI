@@ -4,3 +4,4 @@ scikit-learn==1.8.0
 joblib==1.5.3
 psutil>=5.9,<8
 numpy==2.3.5
+prometheus-client>=0.22,<1

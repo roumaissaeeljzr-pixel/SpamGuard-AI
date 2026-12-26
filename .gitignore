@@ -12,3 +12,11 @@ artifacts/*
 .env
 *.log
 test-results/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+crash.log

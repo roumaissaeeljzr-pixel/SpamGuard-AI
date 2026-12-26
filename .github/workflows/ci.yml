@@ -79,6 +79,9 @@ jobs:
       contents: read
       packages: write
 
+    outputs:
+      image_ref: ${{ steps.publish.outputs.image_ref }}
+
     env:
       IMAGE: ghcr.io/roumaissaeeljzr-pixel/spamguard-ai
 
@@ -119,8 +122,49 @@ jobs:
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Publish image
+        id: publish
         run: |
           docker push "$IMAGE:$GITHUB_SHA"
-          docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{json .RepoDigests}}'
+          REF=$(docker image inspect "$IMAGE:$GITHUB_SHA" --format '{{index .RepoDigests 0}}')
+          [[ "$REF" == "$IMAGE"@sha256:* ]]
+          echo "image_ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "Published: $REF"
 
 
+
+  deploy:
+    name: Deploy to Azure K3s
+    needs: publish
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    concurrency:
+      group: spamguard-production
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure login via OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy verified image to Kubernetes
+        env:
+          IMAGE_REF: ${{ needs.publish.outputs.image_ref }}
+        run: bash scripts/deploy-azure.sh
+
+      - name: Smoke test Azure deployment
+        env:
+          URL: ${{ vars.SPAMGUARD_URL }}
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 "$URL/health" | jq -e '.status == "ok"'
+          curl -fsS -X POST "$URL/predict" -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e '.prediction == "spam"'

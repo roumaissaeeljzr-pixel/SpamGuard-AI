@@ -96,3 +96,34 @@ Le candidat expérimental v4/C3 a été rejeté automatiquement :
 
 Les modifications documentaires ne déclenchent pas
 de réentraînement ni de redéploiement.
+
+## Validation finale des bonus
+
+### Continuous Training
+
+- Scenario A : v1/D1 vers v2/D2 avec configuration C1.
+- Scenario B : v2/C1 vers v3/C2 avec D2 inchange.
+- Recuperation DVC depuis Azure Blob via OIDC.
+- Candidat v4/C3 refuse automatiquement par le seuil F1 macro.
+- Modele final : v3/D2/C2.
+- Accuracy test : 98,58 %.
+- F1 macro test : 96,74 %.
+
+### Observabilite
+
+Prometheus surveille les deux replicas sur un port interne.
+Grafana affiche les volumes, latences P95, erreurs HTTP,
+disponibilite, replicas actifs et alertes.
+
+Le test de 12 requetes invalides HTTP 422 a declenche
+SpamGuardRejectedInputs, puis confirme son retour a inactive.
+
+Configuration versionnee :
+- k8s/monitoring.yaml
+- k8s/grafana.yaml
+
+Grafana est accessible par tunnel temporaire.
+Aucun contenu de SMS n'est enregistre dans les metriques.
+
+Les modifications du README seules ne necessitent
+ni reentrainement, ni publication Docker, ni deploiement.

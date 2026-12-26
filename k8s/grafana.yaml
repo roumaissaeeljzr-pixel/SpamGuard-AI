@@ -1,0 +1,325 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: monitoring
+spec:
+  selector:
+    app: spamguard-monitor
+  ports:
+    - port: 9090
+      targetPort: 9090
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-config
+  namespace: monitoring
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: spamguard-prom
+        type: prometheus
+        access: proxy
+        url: http://prometheus.monitoring.svc.cluster.local:9090
+        isDefault: true
+  provider.yaml: |
+    apiVersion: 1
+    providers:
+      - name: SpamGuard
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards
+  spamguard.json: |
+    {
+      "uid": "spamguard-api",
+      "title": "SpamGuard AI - Production Monitoring",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "15s",
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Predictions par minute",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "spamguard-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "60 * sum(rate(spamguard_http_requests_total{route=\"/predict\"}[1m]))",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "spamguard-prom"
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 2,
+          "title": "Latence P95 prediction",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "spamguard-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 0,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "1000 * histogram_quantile(0.95, sum by(le)(rate(spamguard_http_request_duration_seconds_bucket{route=\"/predict\"}[5m])))",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "spamguard-prom"
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "min": 0
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 3,
+          "title": "Erreurs HTTP sur 5 min",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "spamguard-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(spamguard_http_requests_total{status=~\"4..|5..\"}[5m]))",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "spamguard-prom"
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 4,
+          "title": "Disponibilite sur 5 min",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "spamguard-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 8,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "100 * avg_over_time(probe_success{job=\"spamguard-health\"}[5m])",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "spamguard-prom"
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 5,
+          "title": "Pods API actifs",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "spamguard-prom"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 16,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(up{job=\"spamguard-api\"})",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "spamguard-prom"
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          }
+        },
+        {
+          "id": 6,
+          "title": "Alertes actives",
+          "type": "timeseries",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "spamguard-prom"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 16,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(ALERTS{alertstate=\"firing\"}) or vector(0)",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "spamguard-prom"
+              }
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0
+            },
+            "overrides": []
+          }
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: monitoring
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.4.1
+          ports:
+            - containerPort: 3000
+          env:
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "true"
+            - name: GF_AUTH_ANONYMOUS_ORG_ROLE
+              value: Viewer
+            - name: GF_AUTH_DISABLE_LOGIN_FORM
+              value: "true"
+            - name: GF_AUTH_BASIC_ENABLED
+              value: "false"
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-admin
+                  key: password
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 3000
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+          volumeMounts:
+            - name: datasource
+              mountPath: /etc/grafana/provisioning/datasources
+            - name: provider
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboard
+              mountPath: /var/lib/grafana/dashboards
+      volumes:
+        - name: datasource
+          configMap:
+            name: grafana-config
+            items:
+              - key: datasource.yaml
+                path: prometheus.yaml
+        - name: provider
+          configMap:
+            name: grafana-config
+            items:
+              - key: provider.yaml
+                path: provider.yaml
+        - name: dashboard
+          configMap:
+            name: grafana-config
+            items:
+              - key: spamguard.json
+                path: spamguard.json
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: monitoring
+spec:
+  selector:
+    app: grafana
+  ports:
+    - port: 3000
+      targetPort: 3000

@@ -80,6 +80,7 @@ def main():
     parser.add_argument("--config", default="C1")
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts" / "model.joblib")
     parser.add_argument("--track-mlflow", action="store_true")
+    parser.add_argument("--train-file", type=Path)
     args = parser.parse_args()
     if args.c <= 0:
         parser.error("--c must be positive")
@@ -88,7 +89,7 @@ def main():
     data_quality = validate_dataset(rows)
     d1, d2, validation, test = split_rows(rows)
     train = d1 if args.dataset == "D1" else d2
-    train_path = DATA.parent / f"{args.dataset}.jsonl"
+    train_path = args.train_file or DATA.parent / f"{args.dataset}.jsonl"
     payload = train_path.read_bytes()
     dvc_hash = verify_dvc(train_path, payload)
     verify_dvc(train_path, serialize_rows(train))

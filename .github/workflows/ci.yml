@@ -42,7 +42,7 @@ jobs:
       id-token: write
     outputs:
       model_version: ${{ steps.config.outputs.model_version }}
-    name: ${{ github.event_name == 'pull_request' && 'PR Quality Gate' || 'Branch CI' }}
+    name: Train and test model
     runs-on: ubuntu-latest
 
     steps:
@@ -125,7 +125,7 @@ jobs:
 
       - name: Unit and integration tests
         run: |
-          python -m pytest tests/test_preprocessing.py tests/test_api.py tests/test_data_validation.py tests/test_tracking.py --cov --cov-report=term --cov-report=xml
+          python -m pytest tests/test_preprocessing.py tests/test_api.py tests/test_data_validation.py tests/test_tracking.py tests/test_metrics.py --cov --cov-report=term --cov-report=xml
 
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium
@@ -158,6 +158,30 @@ jobs:
           path: |
             artifacts/model.joblib
             artifacts/model.json
+
+  quality_gate:
+    name: PR Quality Gate
+    needs: [changes, tests]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify pipeline result
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          TRAIN: ${{ needs.changes.outputs.train }}
+          TESTS: ${{ needs.tests.result }}
+        run: |
+          set -eu
+          test "$CHANGES" = "success"
+
+          if [ "$TRAIN" = "false" ] && [ "$TESTS" = "skipped" ]; then
+            echo "DOCUMENTATION_ONLY - training skipped"
+          elif [ "$TRAIN" = "true" ] && [ "$TESTS" = "success" ]; then
+            echo "QUALITY_GATE_PASSED"
+          else
+            echo "QUALITY_GATE_FAILED"
+            exit 1
+          fi
 
   publish:
     name: Publish verified Docker image

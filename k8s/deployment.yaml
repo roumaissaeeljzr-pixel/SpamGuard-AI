@@ -25,6 +25,10 @@ spec:
           image: ghcr.io/roumaissaeeljzr-pixel/spamguard-ai@sha256:ffb88c991a0c35e9deae2503c16fb495a6b12086c66e9b3bc851b511d820c3c4
           ports:
             - containerPort: 8000
+            - containerPort: 9100
+          env:
+            - name: PROMETHEUS_METRICS_PORT
+              value: "9100"
           resources:
             requests:
               cpu: 100m

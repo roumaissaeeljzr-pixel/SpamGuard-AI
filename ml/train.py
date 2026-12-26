@@ -7,7 +7,6 @@ import subprocess
 import time
 from pathlib import Path
 
-import joblib
 import numpy as np
 import psutil
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -19,6 +18,7 @@ from sklearn.pipeline import Pipeline
 from ml.download_data import DATA
 from ml.data_validation import validate_dataset
 from ml.preprocessing import normalize_text
+from ml.tracking import serialize_rows, verify_dvc, save_run
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = 42
@@ -79,13 +79,16 @@ def main():
     parser.add_argument("--c", type=float, default=1.0)
     parser.add_argument("--config", default="C1")
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts" / "model.joblib")
+    parser.add_argument("--track-mlflow", action="store_true")
     args = parser.parse_args()
     if args.c <= 0:
         parser.error("--c must be positive")
+    source_dvc_hash = verify_dvc(DATA, DATA.read_bytes())
     rows = load_rows(DATA)
     data_quality = validate_dataset(rows)
     d1, d2, validation, test = split_rows(rows)
     train = d1 if args.dataset == "D1" else d2
+    dvc_hash = verify_dvc(DATA.parent / f"{args.dataset}.jsonl", serialize_rows(train))
     x, y = zip(*train)
     model = Pipeline([
         ("tfidf", TfidfVectorizer(preprocessor=normalize_text, lowercase=False, ngram_range=(1, 2), sublinear_tf=True)),
@@ -111,7 +114,8 @@ def main():
         "data_quality": data_quality,
         "dataset_version": args.dataset,
         "dataset_sha256": hashlib.sha256(DATA.read_bytes()).hexdigest(),
-        "dvc_hash": None,
+        "dvc_hash": dvc_hash,
+        "source_dvc_hash": source_dvc_hash,
         "git_commit": git_commit(),
         "mlflow_run_id": None,
         "source": "UCI SMS Spam Collection, DOI 10.24432/C5CC84, CC BY 4.0",
@@ -125,10 +129,9 @@ def main():
         "process_rss_mb": round(max(rss) / (1024 * 1024), 2),
         "inference_rss_delta_mb": round((max(rss) - rss_before) / (1024 * 1024), 2),
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"model": model, "metadata": metadata}, args.output, compress=3)
-    report = {**metadata, "artifact_bytes": args.output.stat().st_size}
-    args.output.with_suffix(".json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    report = save_run(
+        model, metadata, args.output, args.track_mlflow
+    )
     print(json.dumps(report, indent=2))
 
 

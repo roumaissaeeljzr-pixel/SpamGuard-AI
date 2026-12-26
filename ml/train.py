@@ -88,7 +88,12 @@ def main():
     data_quality = validate_dataset(rows)
     d1, d2, validation, test = split_rows(rows)
     train = d1 if args.dataset == "D1" else d2
-    dvc_hash = verify_dvc(DATA.parent / f"{args.dataset}.jsonl", serialize_rows(train))
+    train_path = DATA.parent / f"{args.dataset}.jsonl"
+    payload = train_path.read_bytes()
+    dvc_hash = verify_dvc(train_path, payload)
+    verify_dvc(train_path, serialize_rows(train))
+    train = [(row["text"], row["label"])
+             for row in map(json.loads, payload.decode("utf-8").splitlines())]
     x, y = zip(*train)
     model = Pipeline([
         ("tfidf", TfidfVectorizer(preprocessor=normalize_text, lowercase=False, ngram_range=(1, 2), sublinear_tf=True)),

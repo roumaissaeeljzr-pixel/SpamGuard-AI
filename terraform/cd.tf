@@ -9,7 +9,7 @@ resource "azurerm_federated_identity_credential" "github" {
   user_assigned_identity_id = azurerm_user_assigned_identity.github.id
   audience                  = ["api://AzureADTokenExchange"]
   issuer                    = "https://token.actions.githubusercontent.com"
-  subject                   = "repo:roumaissaeeljzr-pixel/SpamGuard-AI:ref:refs/heads/main"
+  subject                   = "repo:roumaissaeeljzr-pixel@284221855/SpamGuard-AI@1511769393:ref:refs/heads/main"
 }
 
 resource "azurerm_role_assignment" "github" {

@@ -74,8 +74,11 @@ jobs:
 
       - name: Retrieve versioned datasets from Azure Blob
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          AZURE_TOKEN_CREDENTIALS: AzureCliCredential
         run: |
-          pip install 'dvc[azure]==3.68.0'
+          pip install 'dvc[azure]==3.68.0' 'azure-identity>=1.24,<2'
+          az account get-access-token --resource https://storage.azure.com/ --output none
           dvc pull -r azureblob data/SMSSpamCollection.dvc data/D1.jsonl.dvc data/D2.jsonl.dvc data/active.jsonl.dvc
 
       - name: Reproduce datasets for pull request checks

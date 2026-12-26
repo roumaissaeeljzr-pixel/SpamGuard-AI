@@ -1,0 +1,3 @@
+['remote "azureblob"']
+    url = azure://spamguard-dvc
+    account_name = stspamguardai2026nej

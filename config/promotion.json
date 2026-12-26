@@ -1,0 +1,4 @@
+{
+  "min_validation_f1_macro": 0.94,
+  "min_validation_recall_spam": 0.90
+}

@@ -10,7 +10,38 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      train: ${{ steps.diff.outputs.train }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            echo "train=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git diff --name-only "$BASE" "$GITHUB_SHA" | tee changed.txt
+          if grep -qE '^(app/|ml/|data/.*\.dvc$|\.dvc/|config/|tests/|requirements.*\.txt$|Dockerfile$|\.dockerignore$|\.github/workflows/|scripts/|k8s/|terraform/|sonar-project\.properties$|\.coveragerc$)' changed.txt; then
+            echo "train=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "train=false" >> "$GITHUB_OUTPUT"
+            echo "No training-related change"
+          fi
+
   tests:
+    needs: changes
+    if: needs.changes.outputs.train == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      model_version: ${{ steps.config.outputs.model_version }}
     name: ${{ github.event_name == 'pull_request' && 'PR Quality Gate' || 'Branch CI' }}
     runs-on: ubuntu-latest
 
@@ -27,17 +58,45 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements-dev.txt
 
-      - name: Download dataset
-        run: python -m ml.download_data
+      - name: Read training configuration
+        id: config
+        run: |
+          cat config/training.json
+          echo "model_version=$(jq -r '.model_version' config/training.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Azure login for DVC
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Retrieve versioned datasets from Azure Blob
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          pip install 'dvc[azure]==3.68.0'
+          dvc pull -r azureblob data/SMSSpamCollection.dvc data/D1.jsonl.dvc data/D2.jsonl.dvc
+
+      - name: Reproduce datasets for pull request checks
+        if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+        run: |
+          python -m ml.download_data
+          python -m ml.prepare_data
 
       - name: Train model
         env:
           MLFLOW_TRACKING_URI: sqlite:///mlflow.db
-        run: python -m ml.train --version v2 --dataset D2 --config C1 --track-mlflow
+        run: |
+          python -m ml.train --track-mlflow \
+            --version "$(jq -r '.model_version' config/training.json)" \
+            --dataset "$(jq -r '.dataset' config/training.json)" \
+            --config "$(jq -r '.config' config/training.json)" \
+            --c "$(jq -r '.C' config/training.json)"
 
       - name: Validate model version and dataset
         run: |
-          jq -e '.model_version == "v2" and .dataset_version == "D2" and .dvc_hash != null and .mlflow_run_id != null' artifacts/model.json
+          jq -e --arg version "$(jq -r '.model_version' config/training.json)" --arg dataset "$(jq -r '.dataset' config/training.json)" '.model_version == $version and .dataset_version == $dataset and .dvc_hash != null and .mlflow_run_id != null' artifacts/model.json
 
       - name: Upload model evaluation
         uses: actions/upload-artifact@v4
@@ -52,6 +111,17 @@ jobs:
           path: |
             mlflow.db*
             mlruns/
+
+      - name: Model promotion gate
+        run: |
+          cat config/promotion.json
+          jq '.metrics' artifacts/model.json
+          if jq -e --slurpfile rules config/promotion.json '.metrics.f1_macro >= $rules[0].min_validation_f1_macro and .metrics.recall_spam >= $rules[0].min_validation_recall_spam' artifacts/model.json; then
+            echo "PROMOTION_ACCEPTED"
+          else
+            echo "PROMOTION_REJECTED - stable version preserved"
+            exit 1
+          fi
 
       - name: Unit and integration tests
         run: |
@@ -118,6 +188,8 @@ jobs:
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -t "$IMAGE:$GITHUB_SHA" .
 
       - name: Smoke test Docker image
+        env:
+          EXPECTED_MODEL_VERSION: ${{ needs.tests.outputs.model_version }}
         run: |
           docker run -d --name candidate -p 127.0.0.1:18000:8000 "$IMAGE:$GITHUB_SHA"
           trap 'docker rm -f candidate' EXIT
@@ -135,8 +207,8 @@ jobs:
             exit 1
           fi
           cat health.json
-          jq -e '.status == "ok" and .model_version == "v2"' health.json
-          curl -fsS -X POST http://127.0.0.1:18000/predict -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e '.prediction == "spam"'
+          jq -e --arg version "$EXPECTED_MODEL_VERSION" '.status == "ok" and .model_version == $version' health.json
+          curl -fsS -X POST http://127.0.0.1:18000/predict -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e --arg version "$EXPECTED_MODEL_VERSION" '.prediction == "spam" and .model_version == $version'
 
       - name: Login to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -154,7 +226,7 @@ jobs:
 
   deploy:
     name: Deploy to Azure K3s
-    needs: publish
+    needs: [tests, publish]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
@@ -184,7 +256,8 @@ jobs:
       - name: Smoke test Azure deployment
         env:
           URL: ${{ vars.SPAMGUARD_URL }}
+          EXPECTED_MODEL_VERSION: ${{ needs.tests.outputs.model_version }}
         run: |
           set -euo pipefail
-          curl -fsS --retry 5 --retry-all-errors --max-time 10 "$URL/health" | jq -e '.status == "ok" and .model_version == "v2"'
-          curl -fsS -X POST "$URL/predict" -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e '.prediction == "spam"'
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 "$URL/health" | jq -e --arg version "$EXPECTED_MODEL_VERSION" '.status == "ok" and .model_version == $version'
+          curl -fsS -X POST "$URL/predict" -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e --arg version "$EXPECTED_MODEL_VERSION" '.prediction == "spam" and .model_version == $version'

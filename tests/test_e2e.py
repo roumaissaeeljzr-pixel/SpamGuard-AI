@@ -16,5 +16,9 @@ def test_prediction_error_and_recovery_in_browser():
         page.get_by_role("button", name="Exemple spam").click()
         page.get_by_role("button", name="Analyser le message").click()
         page.get_by_text("Confiance du modèle", exact=False).wait_for()
-        assert "Modèle : v1" in page.locator("#result").inner_text()
+        health = page.request.get(
+            os.getenv("APP_URL", "http://127.0.0.1:8000").rstrip("/") + "/health"
+        )
+        assert health.ok
+        assert f"Modèle : {health.json()['model_version']}" in page.locator("#result").inner_text()
         browser.close()

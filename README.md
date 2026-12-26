@@ -1,65 +1,86 @@
-# SpamGuard AI — Mini-projet DevOps & MLOps
+# SpamGuard AI — DevOps & MLOps
 
-Application de classification de SMS en anglais (ham/spam), basée sur TF-IDF et une régression logistique.
-Rapport pédagogique : ne pas envoyer de SMS personnels.
+Application intelligente de classification des SMS en anglais
+(spam/ham) utilisant TF-IDF et la régression logistique.
 
-## État
-Version locale initiale : application, entraînement, tests, Dockerfile et CI de base.
-SonarQube Cloud, registre, déploiement Terraform/Kubernetes, DVC/MLflow et monitoring restent à intégrer.
+## Technologies
 
-## Démarrage Windows (PowerShell)
+- FastAPI, Scikit-learn
+- Git, GitHub Actions, Pytest, Playwright
+- SonarQube Cloud
+- Docker et GHCR
+- Azure, Terraform, Kubernetes K3s
+- DVC et MLflow
+- Prometheus et Blackbox Exporter
 
-Prérequis : Python 3.12. Depuis le dossier contenant ce README :
+## Résultats des modèles
 
-```powershell
-python --version
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m ml.download_data
-.\.venv\Scripts\python.exe -m ml.train
-.\.venv\Scripts\python.exe -m pytest tests/test_preprocessing.py tests/test_api.py -v --cov=app --cov=ml.preprocessing --cov-report=term
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
-```
+| Métrique | v1 / D1 | v2 / D2 |
+|---|---:|---:|
+| Données d'entraînement | 2888 | 3611 |
+| Accuracy validation | 97.67% | 97.67% |
+| F1 macro validation | 94.83% | 94.83% |
+| Accuracy test | 98.32% | 98.58% |
+| F1 macro test | 96.19% | 96.74% |
+| Précision spam test | 91.92% | 93.81% |
+| Rappel spam test | 94.79% | 94.79% |
 
-Ouvrir http://127.0.0.1:8000. Swagger : http://127.0.0.1:8000/docs.
+Source : UCI SMS Spam Collection, DOI 10.24432/C5CC84.
+Licence CC BY 4.0.
 
-## Source des données
+Les deux modèles utilisent les mêmes jeux de validation et de test.
 
-Almeida, T. et Hidalgo, J. (2011). SMS Spam Collection [Dataset].
-UCI Machine Learning Repository. https://doi.org/10.24432/C5CC84.
-Licence CC BY 4.0. https://archive.ics.uci.edu/dataset/228/sms+spam+collection
-Le script télécharge les messages directement, sans les committer dans Git.
+## Installation et lancement local
 
-Les doublons sont éliminés avant une séparation stratifiée reproductible (70% train, 15% validation, 15% test).
-D1 contient 80% du pool d'entraînement, D2 contiendra tout le pool.
-Le test est réservé à l'évaluation ; les futurs candidats devront être sélectionnés sur la validation.
-Le modèle complet est sérialisé avec le vectoriseur. Le SHA256 des données, la durée, la latence et la mémoire RSS observée sont inscrits dans les métadonnées.
-RSS = mémoire du processus Python, pas uniquement du modèle. Les résultats varient selon le matériel.
+    pip install -r requirements-dev.txt
+    python -m ml.download_data
+    python -m ml.prepare_data
+    python -m ml.train --version v2 --dataset D2 --config C1 --track-mlflow
+    python -m uvicorn app.main:app --port 8000
+
+Application locale : http://127.0.0.1:8000
 
 ## API
-- GET /health : disponibilité et version.
-- GET /model-card : métadonnées de l'artefact chargé.
-- POST /predict : JSON {"text": "Congratulations! You won a free prize!"}.
-- Texte vide, incompatible ou trop long : HTTP 422.
 
-## Test navigateur (PowerShell)
-Laisser Uvicorn tourner dans un premier terminal, ouvrir un second terminal dans le même dossier :
+- GET /health : disponibilité et version
+- GET /model-card : métadonnées du modèle
+- POST /predict : classification des messages
 
-```powershell
-.\.venv\Scripts\python.exe -m playwright install chromium
-$env:RUN_E2E="1"
-.\.venv\Scripts\python.exe -m pytest tests/test_e2e.py -v
-Remove-Item Env:RUN_E2E
-```
+## DevOps
 
-## Docker local
-Entraîner le modèle avant de construire l'image (fichier artifacts/model.joblib nécessaire).
-```powershell
-docker build -t spamguard-ai:v1 .
-docker run --rm --name spamguard-ai -p 8000:8000 spamguard-ai:v1
-```
+Pipeline CI/CD avec tests automatiques, Quality Gate SonarQube,
+publication Docker et déploiement Azure via OIDC.
 
-Arrêter le serveur Uvicorn local avant Docker si le port 8000 est déjà utilisé.
+Infrastructure provisionnée avec Terraform.
+Kubernetes utilise deux réplicas, des probes et RollingUpdate.
+Self-healing, rollback et restauration validés.
 
-## Captures
-Consulter docs/captures.md pour les preuves de la première étape.
+## MLOps
+
+DVC : versionnement et vérification des données D1 et D2.
+Le stockage distant est configuré localement dans Azure Cloud Shell.
+MLflow : suivi des expériences, paramètres, métriques et artefacts.
+Les métadonnées sont intégrées au modèle déployé.
+Les expériences CI sont sauvegardées dans GitHub Actions.
+
+## Monitoring
+
+Prometheus et Blackbox Exporter vérifient /health et /predict
+toutes les 15 secondes.
+
+Résultats observés le 26 décembre 2026 :
+
+- 10/10 sondes réussies pour chaque endpoint
+- Disponibilité observée : 100%
+- Latence interne moyenne health : 9.84 ms
+- Latence interne moyenne predict : 5.66 ms
+- Aucune alerte active
+
+Configuration : k8s/monitoring.yaml
+
+## Limites
+
+Projet pédagogique sur un cluster à noeud unique.
+Ne pas envoyer de SMS personnels sur le service HTTP public.
+Les alertes Prometheus ne disposent pas de notifications externes.
+Les performances mesurées dépendent de l'environnement.

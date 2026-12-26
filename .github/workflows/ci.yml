@@ -76,13 +76,14 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           pip install 'dvc[azure]==3.68.0'
-          dvc pull -r azureblob data/SMSSpamCollection.dvc data/D1.jsonl.dvc data/D2.jsonl.dvc
+          dvc pull -r azureblob data/SMSSpamCollection.dvc data/D1.jsonl.dvc data/D2.jsonl.dvc data/active.jsonl.dvc
 
       - name: Reproduce datasets for pull request checks
         if: github.event_name != 'push' || github.ref != 'refs/heads/main'
         run: |
           python -m ml.download_data
           python -m ml.prepare_data
+          cp "data/$(jq -r '.dataset' config/training.json).jsonl" data/active.jsonl
 
       - name: Train model
         env:
@@ -92,7 +93,8 @@ jobs:
             --version "$(jq -r '.model_version' config/training.json)" \
             --dataset "$(jq -r '.dataset' config/training.json)" \
             --config "$(jq -r '.config' config/training.json)" \
-            --c "$(jq -r '.C' config/training.json)"
+            --c "$(jq -r '.C' config/training.json)" \
+            --train-file data/active.jsonl
 
       - name: Validate model version and dataset
         run: |

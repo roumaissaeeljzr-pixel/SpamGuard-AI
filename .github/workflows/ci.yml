@@ -31,7 +31,17 @@ jobs:
         run: python -m ml.download_data
 
       - name: Train model
-        run: python -m ml.train
+        run: python -m ml.train --version v2 --dataset D2 --config C1
+
+      - name: Validate model version and dataset
+        run: |
+          jq -e '.model_version == "v2" and .dataset_version == "D2"' artifacts/model.json
+
+      - name: Upload model evaluation
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-evaluation
+          path: artifacts/model.json
 
       - name: Unit and integration tests
         run: |
@@ -115,7 +125,7 @@ jobs:
             exit 1
           fi
           cat health.json
-          jq -e '.status == "ok"' health.json
+          jq -e '.status == "ok" and .model_version == "v2"' health.json
           curl -fsS -X POST http://127.0.0.1:18000/predict -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e '.prediction == "spam"'
 
       - name: Login to GHCR
@@ -166,5 +176,5 @@ jobs:
           URL: ${{ vars.SPAMGUARD_URL }}
         run: |
           set -euo pipefail
-          curl -fsS --retry 5 --retry-all-errors --max-time 10 "$URL/health" | jq -e '.status == "ok"'
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 "$URL/health" | jq -e '.status == "ok" and .model_version == "v2"'
           curl -fsS -X POST "$URL/predict" -H 'Content-Type: application/json' -d '{"text":"Congratulations! You won a free prize!"}' | jq -e '.prediction == "spam"'

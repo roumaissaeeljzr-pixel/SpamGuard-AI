@@ -3,3 +3,6 @@ pytest>=8,<10
 pytest-cov>=5,<8
 httpx==0.28.1
 playwright>=1.51,<2
+
+PyYAML==6.0.5
+mlflow==3.19.0

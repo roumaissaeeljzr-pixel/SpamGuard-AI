@@ -31,11 +31,13 @@ jobs:
         run: python -m ml.download_data
 
       - name: Train model
-        run: python -m ml.train --version v2 --dataset D2 --config C1
+        env:
+          MLFLOW_TRACKING_URI: sqlite:///mlflow.db
+        run: python -m ml.train --version v2 --dataset D2 --config C1 --track-mlflow
 
       - name: Validate model version and dataset
         run: |
-          jq -e '.model_version == "v2" and .dataset_version == "D2"' artifacts/model.json
+          jq -e '.model_version == "v2" and .dataset_version == "D2" and .dvc_hash != null and .mlflow_run_id != null' artifacts/model.json
 
       - name: Upload model evaluation
         uses: actions/upload-artifact@v4
@@ -43,9 +45,17 @@ jobs:
           name: model-evaluation
           path: artifacts/model.json
 
+      - name: Upload MLflow experiment
+        uses: actions/upload-artifact@v4
+        with:
+          name: mlflow-experiment
+          path: |
+            mlflow.db*
+            mlruns/
+
       - name: Unit and integration tests
         run: |
-          python -m pytest tests/test_preprocessing.py tests/test_api.py tests/test_data_validation.py --cov --cov-report=term --cov-report=xml
+          python -m pytest tests/test_preprocessing.py tests/test_api.py tests/test_data_validation.py tests/test_tracking.py --cov --cov-report=term --cov-report=xml
 
       - name: Install Chromium
         run: python -m playwright install --with-deps chromium

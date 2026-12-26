@@ -20,3 +20,17 @@ test-results/
 *.tfplan
 *.tfvars
 crash.log
+
+# DVC metadata
+!data/*.dvc
+!data/.gitignore
+
+# MLflow local storage
+mlruns/
+mlartifacts/
+mlflow.db*
+
+# MLflow local storage
+mlruns/
+mlartifacts/
+mlflow.db*
